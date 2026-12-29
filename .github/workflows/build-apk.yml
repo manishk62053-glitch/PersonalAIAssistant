@@ -39,14 +39,10 @@ jobs:
           yes | "$SDKMGR" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           "$SDKMGR" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Build Debug APK
+            - name: Build Debug APK
         run: |
-          set -e
-          PROJECT_DIR=$(find src_project -maxdepth 3 -name "gradlew" -exec dirname {} \; | head -n 1)
-          echo "Project dir: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
+          cd src_project/PersonalAIAssistant
+          gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
