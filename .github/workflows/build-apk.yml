@@ -39,7 +39,10 @@ jobs:
           yes | "$SDKMGR" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           "$SDKMGR" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-            - name: Build Debug APK
+            - name: Build Debug APK.           - name: Build Debug APK
+        run: |
+          cd src_project/PersonalAIAssistant
+          gradle assembleDebug --stacktrace
         run: |
           cd src_project/PersonalAIAssistant
           gradle assembleDebug --stacktrace
