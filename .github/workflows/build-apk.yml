@@ -14,5 +14,4 @@ jobs:
           DIR=$(find src_project -name gradlew -printf '%h\n' | head -n1)
           cd "$DIR"
           chmod +x gradlew
-          ./gradlew assembleDebug
-          
+          ./gradlew assembleDeb
