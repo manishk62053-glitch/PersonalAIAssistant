@@ -1,102 +1,79 @@
-package com.manish.ai;
+name: Build Debug APK
 
-import android.app.Activity;
-import android.os.Bundle;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
-import android.speech.RecognitionListener;
-import android.content.Intent;
-import android.widget.Button;
-import android.widget.TextView;
-import android.widget.LinearLayout;
-import android.view.View;
-import java.util.ArrayList;
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
-public class MainActivity extends Activity {
+permissions:
+  contents: read
 
-    TextView status;
-    SpeechRecognizer recognizer;
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(30, 60, 30, 30);
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: "gradle"
 
-        status = new TextView(this);
-        status.setText("MANISH AI\nआपका स्मार्ट असिस्टेंट");
-        status.setTextSize(25);
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          build-tools: "34.0.0"
 
-        Button mic = new Button(this);
-        mic.setText("🎤 बोलकर काम करें");
+      - name: Prepare project directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf src_project
+          mkdir -p src_project
 
-        layout.addView(status);
-        layout.addView(mic);
-        setContentView(layout);
+          ZIP_PATH=""
+          if [ -f "PersonalAIAssistant-Android-v2 (1).zip" ]; then
+            ZIP_PATH="PersonalAIAssistant-Android-v2 (1).zip"
+          elif [ -f "PersonalAIAssistant-Android-v2.zip" ]; then
+            ZIP_PATH="PersonalAIAssistant-Android-v2.zip"
+          fi
 
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+          if [ -n "$ZIP_PATH" ]; then
+            unzip -q "$ZIP_PATH" -d src_project
+          elif [ -d "app" ] && [ -f "gradlew" ]; then
+            cp -R . src_project/
+          else
+            echo "ERROR: ZIP archive or Android project files not found."
+            exit 1
+          fi
 
-        mic.setOnClickListener(v -> listen());
+          PROJECT_DIR="$(find src_project -maxdepth 3 -name "gradlew" -printf '%h\n' | head -n 1 || true)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: gradlew not found inside extracted project."
+            exit 1
+          fi
 
-        recognizer.setRecognitionListener(new RecognitionListener() {
-            @Override
-            public void onResults(Bundle results) {
-                ArrayList<String> words =
-                    results.getStringArrayList(
-                        SpeechRecognizer.RESULTS_RECOGNITION);
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-                if (words != null && !words.isEmpty()) {
-                    String command = words.get(0);
-                    status.setText("आपने कहा:\n" + command);
-                    runCommand(command);
-                }
-            }
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --stacktrace
 
-            @Override public void onReadyForSpeech(Bundle p) {}
-            @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float r) {}
-            @Override public void onBufferReceived(byte[] b) {}
-            @Override public void onEndOfSpeech() {}
-            @Override public void onError(int e) {
-                status.setText("फिर से बोलिए");
-            }
-            @Override public void onPartialResults(Bundle p) {}
-            @Override public void onEvent(int a, Bundle b) {}
-        });
-    }
-
-    void listen() {
-        Intent intent = new Intent(
-            RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(
-            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(
-            RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
-
-        recognizer.startListening(intent);
-        status.setText("सुन रहा हूं...");
-    }
-
-    void runCommand(String command) {
-        if (command.contains("यूट्यूब")) {
-            Intent i = getPackageManager()
-                .getLaunchIntentForPackage(
-                    "com.google.android.youtube");
-            if (i != null) startActivity(i);
-        } else if (command.contains("सेटिंग")) {
-            startActivity(new Intent(
-                android.provider.Settings.ACTION_SETTINGS));
-        } else {
-            status.setText("कमांड समझ गया:\n" + command);
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (recognizer != null) recognizer.destroy();
-    }
-}
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PersonalAIAssistant-debug-apk
+          path: "${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk"
+          if-no-files-found: ignore
+          
